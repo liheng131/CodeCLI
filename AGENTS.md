@@ -5,9 +5,11 @@
 - **技术栈**: Python 3.11+, asyncio, hatchling, uv, Pydantic v2, Rich, OpenAI API。
 ## 2. 核心文档链接 (按需查阅)
 不要在此处赘述细节，遇到特定领域问题，请优先使用文件读取工具查阅对应文档：
-- **架构与职责**: [`architecture.md`](./architecture.md) (五层架构设计、组件通信机制)
-- **依赖与规范**: [`tech.md`](./tech.md) (第三方库限制、测试策略、配置详解)
-- **产品与需求**: [`requirements.md`](./requirements.md) (权限策略、Agent Loop 逻辑)
+- **架构与职责**: [architecture.md](./.agents/docs/architecture.md) (五层架构设计、组件通信机制)
+- **依赖与规范**: [tech.md](./.agents/docs/tech.md) (第三方库限制、测试策略、配置详解)
+- **产品与需求**: [requirements.md](./.agents/docs/requirements.md) (权限策略、Agent Loop 逻辑)
+- **多线程协作指引**: [rule-collaboration.md](./.agents/docs/rule-collaboration.md) (分角色多窗口工作流与持久化交接契约)
+- **测试实施红线**: [rule-testing.md](./.agents/docs/rule-testing.md) (TDD强制循环、Mock要求与物理凭证验证)
 ## 3. 目录结构指南
 - `codecli/core/`: Agent 核心控制循环（AgentLoop, ContextManager, PermissionManager）。修改此处必须考虑 Token 预算与熔断器。
 - `codecli/tools/`: 工具链定义。新建工具必须继承 `BaseTool`，并使用 Pydantic Model 规范化 `parameters`。
@@ -30,10 +32,26 @@
 - **文档注释**: 函数和类必须采用 Google Style Docstring 编写，详细标注 Args, Returns, Raises。
 ## 6. 红线规则与禁忌操作
 1. **绝对禁止阻塞调用**: 不要在 `async` 函数中使用同步 `requests` 或 `time.sleep()`，**因为**这会导致整个 Agent Loop 卡死。
-2. **禁止破坏分层架构**: 必须严格遵循 L1(UI) → L2(Agent) → L3(Context) → L4(Tools) → L5(Persistence) 的单向依赖，**绝对禁止**下层直接调用或耦合上层组件。
-3. **禁止提交敏感信息**: **绝对禁止**在代码中硬编码或向仓库提交任何 API Key、Token 或个人凭证，所有密钥必须从配置或环境变量读取。
-4. **禁止修改特定文件**: **不要**随意修改 `.git/` 内部文件以及用户全局级别的 `~/.codecli/` 配置（除非用户明确授权）。
-5. **禁止引入新包管理器**: 只能使用 `uv`，不要使用 `pip` 或 `poetry`，**因为**会导致环境依赖锁文件产生冲突。
-6. **禁止绕过权限管理**: 新增的本地 shell 命令或文件写入必须通过 `PermissionManager` 校验，**因为**确保本地系统的安全隔离是 CodeCLI 最核心的基础。
-7. **禁止使用第三方 Agent 框架**: 核心 Loop 必须自研，禁止引入 `LangChain` 或 `LangGraph`，**因为**该项目旨在完全控制 Prompt 构建与底层的 Token 调度。
-8. **动态规则加载**: 如果你在修改特定目录（如 `tests/`），请优先寻找并读取对应子目录的 `.codeclirules` 了解特殊规则，不要强行套用全局假设。
+2. **禁止引入新包管理器**: 只能使用 `uv`，不要使用 `pip` 或 `poetry`，**因为**会导致环境依赖锁文件产生冲突。
+3. **禁止绕过权限管理**: 新增的本地 shell 命令或文件写入必须通过 `PermissionManager` 校验，**因为**确保本地系统的安全隔离是 CodeCLI 最核心的基础。
+4. **禁止使用第三方 Agent 框架**: 核心 Loop 必须自研，禁止引入 `LangChain` 或 `LangGraph`，**因为**该项目旨在完全控制 Prompt 构建与底层的 Token 调度。
+5. **动态规则加载**: 如果你在修改特定目录（如 `tests/`），请优先寻找并读取对应子目录的 `.codeclirules` 了解特殊规则，不要强行套用全局假设。
+
+## 7. 全局快捷命令 (AI 交互指令)
+当你收到以下特定的“斜杠命令”时，必须严格执行对应的流程：
+
+1. **`/push [修改说明]`**
+   - **行为**: 将本地所有变动推送到 Git 远程仓库。
+   - **流程**:
+     - 检查本地是否已配置了远程仓库（`git remote -v`）。
+     - 如果**未绑定**：向用户提示“检测到尚未绑定远程仓库，请提供你需要绑定的远程 Git 仓库地址（例如 github/gitlab 链接）”，并在获得地址后执行 `git remote add origin <地址>`。
+     - 如果**已绑定**：直接使用该远程仓库。
+     - **提交信息**: 如果用户提供了 `[修改说明]`，则使用该说明执行 `git commit -m "[修改说明]"`；如果用户没有提供，请根据本地的 `git status` 和 `git diff` 自动总结出合理的修改说明。
+     - 最后执行 `git push`（如果是首次推送，需执行 `git push -u origin <当前分支>`）。
+
+2. **`/pull [分支名]`**
+   - **行为**: 从 Git 远程仓库拉取最新的代码到本地。
+   - **流程**:
+     - 同样先检查本地是否配置了远程仓库。如果没有，则提示用户提供仓库地址并进行绑定。
+     - 如果用户提供了 `[分支名]`，则拉取该指定分支（`git pull origin [分支名]`）。
+     - 如果用户没有提供，则默认拉取 `main` 分支（`git pull origin main`）。

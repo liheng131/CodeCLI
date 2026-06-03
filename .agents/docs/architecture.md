@@ -85,6 +85,16 @@ Layer 4 (能力供应)    ──依赖──→  Layer 5 (持久化)
 - Layer 4 的工具执行结果需要通过回调/事件通知 Layer 1 进行 UI 渲染（通过 Layer 2 中转）
 - Layer 5 的 ConfigLoader 被所有层读取（只读依赖，配置作为值对象传递）
 
+### 1.4 核心数据流转 (状态共享与 API 请求)
+
+1. **全局状态共享**:
+   - 核心状态集中在 `ContextManager`（维护 `messages` 列表、Token 计数）。
+   - 禁止各组件各自维护状态副本。所有对 LLM 上下文的修改必须通过 `ContextManager` 的方法。
+2. **LLM API 请求发起**:
+   - `AgentLoop` 负责决策循环。当需要与 LLM 交互时，`AgentLoop` 从 `ContextManager` 获取完整 messages，调用 `LLMClient.chat()` 发起请求。
+3. **副作用与 I/O**:
+   - 所有文件读写、网络请求通过 `Layer 4 (Tool Provider)` 执行。工具执行结果由 `AgentLoop` 捕获并回注到 `ContextManager`。
+
 ---
 
 ## 2. 组件编排与应用启动
@@ -1416,3 +1426,94 @@ v3.0 (Sandbox):
                               ├── 执行命令
                               └── 收集输出 → 返回结果
 ```
+
+---
+
+## 4. 数据模型 (Data Models)
+
+### 4.1 SessionData (会话持久化模型)
+
+会话数据以 JSON 格式存储在 `~/.codecli/sessions/<session_id>.json`。
+
+```json
+{
+  "session_id": "uuid-string",
+  "created_at": "ISO-8601",
+  "updated_at": "ISO-8601",
+  "summary": "一句话概括当前会话进展",
+  "total_tokens": 12500,
+  "cost_usd": 0.05,
+  "messages": [
+    {"role": "user", "content": "..."},
+    {"role": "assistant", "tool_calls": [...]},
+    {"role": "tool", "tool_call_id": "...", "content": "..."}
+  ],
+  "permission_grants": [
+    {"action": "read_file", "target": "/path/*", "scope": "SESSION"}
+  ]
+}
+```
+
+### 4.2 Qdrant Vector Payload (长期记忆模型)
+
+向量库中的附加 Payload 数据结构：
+
+```json
+{
+  "id": "uuid-string",
+  "type": "error_fix | code_snippet | user_preference",
+  "content": "具体的记忆文本内容",
+  "project_path": "/absolute/path/to/project",
+  "created_at": "ISO-8601",
+  "tags": ["python", "asyncio", "bugfix"]
+}
+```
+
+---
+
+## 5. 项目目录结构
+
+> 核心文件夹作用约定：
+
+```
+codecli/
+├── .agents/               # Agent 专属目录
+│   └── docs/              # 项目架构、需求规范及流程控制文档
+│       └── task/          # 执行态的 task-*.md 任务文件
+├── codecli/
+│   ├── cli.py             # CLI 入口，解析参数，初始化 Application
+│   ├── core/              # Layer 2 & 3: Agent Loop, Context, Permission
+│   ├── llm/               # API 通信底层，Token 计算
+│   ├── tools/             # Layer 4: 基础能力工具 (文件操作, Shell, 搜索)
+│   ├── mcp/               # Layer 4: MCP 客户端与传输协议支持
+│   ├── memory/            # 长期记忆与向量检索逻辑
+│   ├── ui/                # Layer 1: 终端富文本渲染，输入处理
+│   ├── config/            # Layer 5: 配置解析与合并
+│   └── persistence/       # Layer 5: 会话保存，成本追踪
+└── tests/                 # 测试代码，目录结构与源码一一对应
+```
+
+---
+
+## 6. 内部 API 规范 (API Specification)
+
+### 6.1 组件交互范式
+
+- **请求与参数传递**: 核心组件间的复杂参数传递必须使用 `Pydantic BaseModel`，避免传递过长的参数列表或松散的字典。
+- **返回格式统一**: 工具 (Tools) 的 `execute` 方法必须返回明确的数据结构或字符串。成功时直接返回结果，失败时抛出派生自 `CodeCLIError` 的异常。
+
+### 6.2 异常返回格式
+
+为了让 Agent Loop 能正确处理工具执行失败，所有底层抛出的 `CodeCLIError` 都会在 `AgentLoop._dispatch_tool` 中被捕获，并转化为标准的错误响应返回给 LLM（避免应用崩溃）：
+
+```python
+# 工具执行失败时返回给 LLM 的格式
+{
+    "role": "tool",
+    "tool_call_id": "...",
+    "content": "Error: [ExceptionClassName] Detailed error message. Please fix the arguments and try again."
+}
+```
+
+### 6.3 异步接口规范
+所有涉及 I/O 的方法（如 `LLMClient.chat`, `BaseTool.execute`, `MCPClient.call_tool`）必须声明为 `async def`。调用方必须通过 `await` 获取结果，不得使用 `asyncio.run()` 阻塞当前事件循环。

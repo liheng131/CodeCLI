@@ -153,7 +153,12 @@ uv pip compile pyproject.toml -o requirements.lock
 
 ## 3. 核心依赖详解
 
-### 3.1 依赖总览
+### 3.1 核心依赖总览与红线纪律
+
+> **🚨 核心指令红线**:
+> 1. 以下表格是本项目的**唯一允许依赖**。
+> 2. **未经用户明确允许，AI 绝对不得擅自引入任何未定义的第三方包**（即使觉得某个库更方便）。
+> 3. 已明确指定的库角色：**UI 库必须使用 `Rich`，HTTP 请求库必须使用 `httpx`，CLI 交互基础必须自研（禁止使用 click/typer 等）**。
 
 | 包名 | 版本约束 | 用途 | 层级 |
 |------|----------|------|------|
@@ -642,108 +647,7 @@ logger.error("MCP server crashed: %s", error)           # 错误
 
 ## 7. 项目目录结构
 
-> **模块职责**: 各模块的详细职责说明、类接口与组件交互，请参考 [architecture.md](./architecture.md)。
-
-```
-codecli/
-├── pyproject.toml
-├── README.md
-├── .pre-commit-config.yaml
-├── .gitignore
-│
-├── codecli/
-│   ├── __init__.py
-│   ├── __main__.py
-│   ├── cli.py
-│   │
-│   ├── core/
-│   │   ├── __init__.py
-│   │   ├── agent_loop.py
-│   │   ├── context_manager.py
-│   │   ├── compaction.py
-│   │   ├── permission.py
-│   │   └── system_prompt.py
-│   │
-│   ├── llm/
-│   │   ├── __init__.py
-│   │   ├── client.py
-│   │   ├── streaming.py
-│   │   ├── token_counter.py
-│   │   └── cost_calculator.py
-│   │
-│   ├── tools/
-│   │   ├── __init__.py
-│   │   ├── registry.py
-│   │   ├── base.py
-│   │   ├── file_ops.py
-│   │   ├── directory_ops.py
-│   │   ├── shell.py
-│   │   ├── code_analysis.py
-│   │   ├── web.py
-│   │   └── memory_tools.py
-│   │
-│   ├── mcp/
-│   │   ├── __init__.py
-│   │   ├── client.py
-│   │   ├── transport_stdio.py
-│   │   ├── transport_sse.py
-│   │   ├── transport_http.py
-│   │   ├── manager.py
-│   │   └── tool_adapter.py
-│   │
-│   ├── memory/
-│   │   ├── __init__.py
-│   │   ├── session_memory.py
-│   │   ├── project_memory.py
-│   │   ├── vector_store.py
-│   │   ├── embedding.py
-│   │   └── memory_manager.py
-│   │
-│   ├── ui/
-│   │   ├── __init__.py
-│   │   ├── console.py
-│   │   ├── renderer.py
-│   │   ├── diff_view.py
-│   │   ├── input_handler.py
-│   │   ├── streaming_display.py
-│   │   └── status.py
-│   │
-│   ├── config/
-│   │   ├── __init__.py
-│   │   ├── loader.py
-│   │   ├── schema.py
-│   │   ├── defaults.py
-│   │   └── env.py
-│   │
-│   ├── persistence/
-│   │   ├── __init__.py
-│   │   ├── session_store.py
-│   │   └── cost_tracker.py
-│   │
-│   └── exceptions.py
-│
-└── tests/
-    ├── conftest.py
-    ├── core/
-    │   ├── test_agent_loop.py
-    │   ├── test_context_manager.py
-    │   ├── test_compaction.py
-    │   └── test_permission.py
-    ├── tools/
-    │   ├── test_file_ops.py
-    │   ├── test_shell.py
-    │   └── test_registry.py
-    ├── llm/
-    │   ├── test_client.py
-    │   └── test_token_counter.py
-    ├── mcp/
-    │   └── test_client.py
-    ├── memory/
-    │   ├── test_vector_store.py
-    │   └── test_memory_manager.py
-    └── config/
-        └── test_loader.py
-```
+> **说明**: 项目目录结构约定已迁移至 [architecture.md](./architecture.md) 以保持架构视图的完整性。请参阅该文档的第 4 节。
 
 ---
 
