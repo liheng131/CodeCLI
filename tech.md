@@ -640,88 +640,90 @@ logger.error("MCP server crashed: %s", error)           # 错误
 
 ---
 
-## 7. 项目目录结构与模块职责
+## 7. 项目目录结构
+
+> **模块职责**: 各模块的详细职责说明、类接口与组件交互，请参考 [architecture.md](./architecture.md)。
 
 ```
 codecli/
-├── pyproject.toml                    # 项目元数据、依赖、工具配置
-├── README.md                         # 项目说明
-├── .pre-commit-config.yaml           # pre-commit 钩子配置
+├── pyproject.toml
+├── README.md
+├── .pre-commit-config.yaml
 ├── .gitignore
 │
-├── codecli/                          # 主包
-│   ├── __init__.py                   # 版本号、包级导出
-│   ├── __main__.py                   # python -m codecli 入口
-│   ├── cli.py                        # CLI 参数解析 & 主入口
+├── codecli/
+│   ├── __init__.py
+│   ├── __main__.py
+│   ├── cli.py
 │   │
-│   ├── core/                         # 🧠 核心控制层
+│   ├── core/
 │   │   ├── __init__.py
-│   │   ├── agent_loop.py             # Agent Loop 主循环
-│   │   ├── context_manager.py        # 上下文组装 & Token 预算
-│   │   ├── compaction.py             # 压缩管道 (microcompact + auto_compact)
-│   │   ├── permission.py             # 权限管理 & HITL 审批
-│   │   └── system_prompt.py          # System Prompt 动态组装
+│   │   ├── agent_loop.py
+│   │   ├── context_manager.py
+│   │   ├── compaction.py
+│   │   ├── permission.py
+│   │   └── system_prompt.py
 │   │
-│   ├── llm/                          # 🤖 LLM 接口层
+│   ├── llm/
 │   │   ├── __init__.py
-│   │   ├── client.py                 # AsyncOpenAI 封装
-│   │   ├── streaming.py              # 流式响应收集 & 渲染
-│   │   ├── token_counter.py          # Token 计数 (tiktoken)
-│   │   └── cost_calculator.py        # 费用估算 & 模型定价表
+│   │   ├── client.py
+│   │   ├── streaming.py
+│   │   ├── token_counter.py
+│   │   └── cost_calculator.py
 │   │
-│   ├── tools/                        # 🔧 工具层
+│   ├── tools/
 │   │   ├── __init__.py
-│   │   ├── registry.py               # 工具注册中心 (装饰器注册)
-│   │   ├── base.py                   # BaseTool 抽象基类
-│   │   ├── file_ops.py               # read_file, write_file, edit_file, delete_file
-│   │   ├── directory_ops.py          # list_directory, search_files
-│   │   ├── shell.py                  # run_command
-│   │   ├── code_analysis.py          # code_symbols, project_structure
-│   │   ├── web.py                    # web_fetch, web_search
-│   │   └── memory_tools.py           # memory_write, memory_search, compact
+│   │   ├── registry.py
+│   │   ├── base.py
+│   │   ├── file_ops.py
+│   │   ├── directory_ops.py
+│   │   ├── shell.py
+│   │   ├── code_analysis.py
+│   │   ├── web.py
+│   │   └── memory_tools.py
 │   │
-│   ├── mcp/                          # 🔌 MCP 客户端层
+│   ├── mcp/
 │   │   ├── __init__.py
-│   │   ├── client.py                 # MCP 客户端核心协议实现
-│   │   ├── transport_stdio.py        # stdio 传输实现
-│   │   ├── transport_sse.py          # SSE 传输实现
-│   │   ├── transport_http.py         # Streamable HTTP 传输实现
-│   │   ├── manager.py                # MCP Server 生命周期管理
-│   │   └── tool_adapter.py           # MCP Tool → OpenAI Function Calling 适配
+│   │   ├── client.py
+│   │   ├── transport_stdio.py
+│   │   ├── transport_sse.py
+│   │   ├── transport_http.py
+│   │   ├── manager.py
+│   │   └── tool_adapter.py
 │   │
-│   ├── memory/                       # 🧩 记忆层
+│   ├── memory/
 │   │   ├── __init__.py
-│   │   ├── session_memory.py         # 短期记忆 (会话内 messages 管理)
-│   │   ├── project_memory.py         # 热记忆 (CODECLIMEMORY.md 读写)
-│   │   ├── vector_store.py           # 冷记忆 (Qdrant 向量库封装)
-│   │   ├── embedding.py              # Embedding 模型抽象 (OpenAI / 本地)
-│   │   └── memory_manager.py         # 统一记忆管理器
+│   │   ├── session_memory.py
+│   │   ├── project_memory.py
+│   │   ├── vector_store.py
+│   │   ├── embedding.py
+│   │   └── memory_manager.py
 │   │
-│   ├── ui/                           # 🎨 终端 UI 层
+│   ├── ui/
 │   │   ├── __init__.py
-│   │   ├── console.py                # 全局 Console 单例 & 主题配置
-│   │   ├── renderer.py               # Markdown / 代码 / 表格渲染
-│   │   ├── diff_view.py              # Diff 视图渲染 & 确认交互
-│   │   ├── input_handler.py          # 用户输入处理 (多行、历史、斜杠命令)
-│   │   ├── streaming_display.py      # 流式输出 Live 渲染
-│   │   └── status.py                 # Spinner / Progress Bar 状态反馈
+│   │   ├── console.py
+│   │   ├── renderer.py
+│   │   ├── diff_view.py
+│   │   ├── input_handler.py
+│   │   ├── streaming_display.py
+│   │   └── status.py
 │   │
-│   ├── config/                       # ⚙️ 配置层
+│   ├── config/
 │   │   ├── __init__.py
-│   │   ├── loader.py                 # 多层级配置加载 & 合并
-│   │   ├── schema.py                 # Pydantic 配置 Schema
-│   │   ├── defaults.py               # 默认配置值
-│   │   └── env.py                    # 环境变量解析 (${VAR} 语法)
+│   │   ├── loader.py
+│   │   ├── schema.py
+│   │   ├── defaults.py
+│   │   └── env.py
 │   │
-│   ├── persistence/                  # 💾 持久化层
+│   ├── persistence/
 │   │   ├── __init__.py
-│   │   ├── session_store.py          # 会话 JSON 文件存取
-│   │   └── cost_tracker.py           # 费用跟踪 & 历史统计
+│   │   ├── session_store.py
+│   │   └── cost_tracker.py
 │   │
-│   └── exceptions.py                 # 🚨 自定义异常定义
+│   └── exceptions.py
 │
-└── tests/                            # 🧪 测试
-    ├── conftest.py                   # 共享 fixtures
+└── tests/
+    ├── conftest.py
     ├── core/
     │   ├── test_agent_loop.py
     │   ├── test_context_manager.py
@@ -745,12 +747,6 @@ codecli/
 
 ---
 
-## 8. 系统架构与设计模式
-
-> **注意**: 有关核心组件的类接口、设计模式（如工具注册、配置加载）、状态机以及完整的运行时数据流，已统一移至架构文档。
-> **详见**: 请参考 [architecture.md](./architecture.md)。
-
----
 
 ## 9. 测试策略
 
@@ -943,9 +939,7 @@ test(tools): add unit tests for file_ops
 - ✅ 代码提交前必须通过 ruff + mypy 检查
 - ✅ 文件编辑操作必须创建备份（支持 undo）
 
-### 12.3 性能指标引用
-
-性能目标的单一事实来源是 [requirements.md](./requirements.md) 的非功能需求。技术文档只约束实现方式；如需说明性能预算如何在组件间分摊，应记录到 [architecture.md](./architecture.md)。
+> **注意**: 性能目标的单一事实来源是 [requirements.md](./requirements.md) 的非功能需求。性能预算在组件间的分摆见 [architecture.md](./architecture.md)。
 
 ---
 

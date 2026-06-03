@@ -40,9 +40,7 @@
 
 ## 2. 系统架构
 
-本系统由交互与安全层、中枢神经层、上下文管理层、能力供应层和持久化层五个核心层级构成。
-
-> **详见**: 完整的架构图、层间依赖关系及组件设计，请参考 [architecture.md](./architecture.md)。
+> **详见**: 完整的五层架构设计、层间依赖关系、组件职责及接口契约，请参考 [architecture.md](./architecture.md)。
 
 ---
 
@@ -124,33 +122,17 @@
 
 Agent Loop 采用**模型驱动的自主循环**模式：所有行为决策完全交给 LLM，程序仅负责执行和管道控制。
 
-- 每轮调用 LLM 前必须确保上下文未超过预算，必要时触发压缩
-- LLM 可直接返回最终回答，也可请求一个或多个工具调用
-- 每个工具调用必须先经过权限检查；用户拒绝时，拒绝结果注入上下文而不是崩溃退出
-- 工具执行异常必须作为字符串结果返回给 LLM，使 Agent 有机会自愈
-- 工具结果写回消息历史后继续循环，直到 LLM 给出最终回答或系统触发熔断
-
-> **接口契约**: 循环状态机、消息格式、组件交互和伪代码归属 [architecture.md](./architecture.md)。
+- Agent 能自主执行多步工具调用，直到完成任务或主动给出最终回答
+- 工具执行遇到错误时，Agent 能自动分析报错信息并尝试修复
+- 用户拒绝权限请求时，Agent 不会崩溃，而是调整策略继续工作
 
 #### 3.3.2 错误自愈与熔断
 
-- **自动重试**: 工具执行报错时，错误信息（stderr）自动注入上下文，LLM 自行分析并修复
-- **最大重试次数**: 同一工具连续失败超过 N 次（默认 3 次）触发熔断
-- **Token 预算**: 单次任务设置 Token 消耗上限（可配置），超限强制终止并报告
-- **循环检测**: 检测 Agent 是否陷入重复操作循环，超过阈值时强制终止
-- **优雅退出**: 熔断时保存当前进度，输出失败摘要，交还控制权给用户
+- Agent 不会陷入无限循环或无限重试，遇到重复失败会主动停止并向用户报告
+- 可配置单次任务的 Token 消耗上限，超限时自动保存进度并交还控制权
+- 熔断时的行为是优雅退出（保存会话、输出摘要），而非崩溃
 
-#### 3.3.3 System Prompt 组装
-
-系统提示词由以下部分动态组装：
-
-```
-[Base System Prompt]        ← 内置的 Agent 基础指令
-[Project Memory]            ← 项目级记忆文件 (CODECLIMEMORY.md)
-[User Custom Prompt]        ← 用户自定义系统提示词 (.codeclirules)
-[Tool Definitions]          ← 当前已注册的工具描述
-[Active Context]            ← 当前工作目录、打开的文件等环境信息
-```
+> **实现设计**: 循环状态机、熔断器参数、System Prompt 组装逻辑，请参考 [architecture.md](./architecture.md)。
 
 ---
 
@@ -158,20 +140,14 @@ Agent Loop 采用**模型驱动的自主循环**模式：所有行为决策完�
 
 #### 3.4.1 短期记忆 (Session Memory)
 
-当前会话的流式上下文管理：
+当前会话的上下文管理：
 
 - **消息队列维护**: 维护完整的 `messages` 列表（system / user / assistant / tool）
-- **Token 估算**: 基于 tiktoken 或字符数估算，实时跟踪当前上下文 Token 数
-- **microcompact（规则化压缩）**:
-  - 截断过长的工具输出（保留前 N 行 + 后 N 行 + 省略提示）
-  - 合并连续的相同类型消息
-  - 删除已确认的 Diff 预览内容
-- **auto_compact（LLM 摘要压缩）**:
-  - 当 Token 总量超过阈值（如模型上下文窗口的 70%）时触发
-  - 调用 LLM 对历史消息生成结构化摘要
-  - 用摘要替换原始消息，保留最近 N 轮对话原文
-  - 摘要格式包含：已完成的任务、关键决策、当前进度、待处理问题
+- **Token 估算**: 实时跟踪当前上下文 Token 数
+- **自动压缩**: 当上下文接近模型窗口上限时，系统自动压缩历史消息（规则化截断 + LLM 摘要），防止超限崩溃
 - **手动压缩**: 用户可通过 `/compact` 命令主动触发压缩
+
+> **实现设计**: 两阶段压缩管道（microcompact + auto_compact）的详细流程，请参考 [architecture.md](./architecture.md)。
 
 #### 3.4.2 长期记忆 (Long-term Memory)
 
@@ -203,20 +179,8 @@ Agent Loop 采用**模型驱动的自主循环**模式：所有行为决策完�
 - **会话目录**: `~/.codecli/sessions/<session_id>.json`
 - **会话恢复**: 启动时可选择恢复历史会话（`codecli --resume <session_id>` 或 `codecli --resume-last`）
 - **会话列表**: `/sessions` 命令查看历史会话列表（包含时间、摘要、Token 消耗）
-- **会话存储结构**:
-  ```json
-  {
-    "session_id": "uuid",
-    "created_at": "ISO8601",
-    "updated_at": "ISO8601",
-    "model": "model_name",
-    "working_directory": "/path/to/project",
-    "messages": [...],
-    "total_tokens": 12345,
-    "total_cost_usd": 0.15,
-    "summary": "自动生成的会话摘要"
-  }
-  ```
+
+> **数据结构**: 会话存储的完整 `SessionData` 定义，请参考 [architecture.md](./architecture.md)。
 
 ---
 
@@ -267,12 +231,9 @@ Agent 需要内置以下能力。具体工具参数、OpenAI Function Calling sc
 
 #### 3.5.2 代码编辑策略 (Search-and-Replace)
 
-`edit_file` 工具使用 Search-and-Replace 模式：
+`edit_file` 工具使用 Search-and-Replace 模式，支持精确匹配定位、变更前 Diff 预览确认、以及自动备份回退。
 
-- **精确匹配**: `old_content` 必须是文件中的**精确子串**（包括缩进空白）
-- **唯一性校验**: 如果 `old_content` 在文件中出现多次，返回错误并要求提供更多上下文以唯一定位
-- **Diff 预览**: 执行替换前先生成 Diff 预览展示给用户
-- **回退支持**: 每次编辑自动创建备份，支持 undo
+> **实现细节**: 匹配规则、唯一性校验等实现约束，请参考 [architecture.md](./architecture.md)。
 
 #### 3.5.3 全局代码感知
 
@@ -294,11 +255,11 @@ Agent 需要内置以下能力。具体工具参数、OpenAI Function Calling sc
 
 支持以下三种 MCP 传输协议：
 
-| 传输方式 | 适用场景 | 实现方式 |
-|----------|----------|----------|
-| **stdio** | 本地 MCP Server | 通过 `subprocess` 启动，stdin/stdout 通信 |
-| **SSE** | 远程 HTTP SSE 服务 | HTTP 长连接 + Server-Sent Events |
-| **Streamable HTTP** | MCP 最新协议 | 标准 HTTP 请求/响应 + 可选流式 |
+| 传输方式 | 适用场景 |
+|----------|----------|
+| **stdio** | 本地 MCP Server |
+| **SSE** | 远程 HTTP SSE 服务 |
+| **Streamable HTTP** | MCP 最新协议 |
 
 #### 3.6.2 MCP 客户端功能
 
@@ -310,26 +271,9 @@ Agent 需要内置以下能力。具体工具参数、OpenAI Function Calling sc
 
 #### 3.6.3 MCP 配置
 
-配置文件 `~/.codecli/mcp.json` 或项目级 `.codecli/mcp.json`：
+MCP Server 通过配置文件管理，支持全局配置 (`~/.codecli/mcp.json`) 和项目级配置 (`.codecli/mcp.json`)。
 
-```json
-{
-  "mcpServers": {
-    "filesystem": {
-      "command": "npx",
-      "args": ["-y", "@modelcontextprotocol/server-filesystem", "/path"],
-      "transport": "stdio"
-    },
-    "remote-db": {
-      "url": "https://mcp.example.com/sse",
-      "transport": "sse",
-      "headers": {
-        "Authorization": "Bearer ${MCP_TOKEN}"
-      }
-    }
-  }
-}
-```
+> **配置格式**: 完整的 MCP 配置 JSON Schema 和示例，请参考 [architecture.md](./architecture.md)。
 
 ---
 

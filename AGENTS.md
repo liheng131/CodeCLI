@@ -1,56 +1,39 @@
-# CodeCLI — 编程 Agent 开发指南 (AGENTS.md)
-
-> **定位**: 本文档是为参与 CodeCLI 项目开发的 AI Agent（以及人类开发者）提供的行为规范和约束指南。任何修改代码的 Agent 在接受和执行任务前都**必须**严格遵守本指南。
-
-## 1. 项目基本共识
-
-- **项目目标**: 打造一款纯粹、高效、完全基于命令行终端（CLI）、**零框架依赖**（不使用 LangChain 等）的本地智能编程 Agent。
-- **参考文档**: 在做出架构决策或编写代码前，请随时查阅以下核心文档：
-  - `requirements.md` (需求与验收)
-  - `architecture.md` (五层架构与接口契约)
-  - `tech.md` (技术栈与编码规范)
-  - `plan.md` (垂直功能切片执行计划)
-- **核心理念**: 代码实现要精简、高效，将复杂的黑盒逻辑留在 LLM 端，项目代码仅负责流转、调度、组装和约束。
-
-## 2. 核心开发准则
-
-1. **绝对遵循计划**: 严格按照 `plan.md` 中定义的任务顺序（T01 -> T40）串行开发。不要跳跃执行，不要过度设计当前阶段（Phase）不需要的功能。
-2. **增量与不破坏**: 每个新任务都在已有基础上扩展，绝不允许随意重写或破坏前序任务已经完成验证的代码和架构。
-3. **自验证闭环**: 每个功能模块开发完成后，必须编写相应的单元测试（使用 `pytest`），或提供明确的手动验证命令/脚本。不允许提交“盲写但未验证”的代码。
-4. **最小化依赖**: 只使用 `tech.md` 中列出的核心依赖。如非绝对必要，禁止私自引入新的第三方库。
-
-## 3. 架构与分层约束
-
-CodeCLI 采用严格的**五层架构**（交互与安全层、中枢控制层、上下文管理层、能力供应层、持久化层）。
-
-1. **单向依赖**: 下层组件绝对不能依赖上层组件。
-2. **禁止同层直接耦合**: 同层组件之间禁止直接调用（例如 MCP Client 不能直接调用 Built-in Tools），必须通过 `AgentLoop` 或明确的中转类处理。
-3. **依赖注入**: 所有组件的依赖关系必须通过构造函数（`__init__`）明确注入。禁止在类内部直接实例化其他层的复杂对象，一切组装必须在 `app.py` 的 `Application` 类（组合根）中完成。
-4. **严格的接口隔离**: 层与层之间的通信必须遵守 `architecture.md` 中定义的数据结构（如 `BaseTool`, `ToolCall`, `AssistantMessage` 等）。
-
-## 4. 技术栈与编码规范
-
-1. **异步优先**: 所有涉及外部 I/O 的操作（如 LLM 请求、文件读写、subprocess 调用、MCP 网络通信）**必须**使用 `async/await`，基于 Python 标准库 `asyncio`。CPU 密集型操作使用 `asyncio.to_thread()` 以免阻塞事件循环。
-2. **静态类型检查**: 全量使用 Type Hints，并且必须通过 `mypy --strict` 检查。对于第三方库缺失类型桩的情况，妥善使用 `# type: ignore` 并附加说明。
-3. **数据校验基石**: 强依赖 `Pydantic v2` 进行配置 Schema 定义、工具参数定义（并用于自动生成 OpenAI Function Calling schema）以及数据序列化/反序列化。
-4. **终端 UI 渲染**: 所有的终端视觉输出必须通过 `Rich` 库实现（Markdown、代码高亮、进度 Spinner 等），统一通过全局 `Console` 实例输出，禁止直接使用系统原生的 `print()`。
-5. **代码风格**:
-   - 遵循 `ruff` 的静态检查和代码格式化规则（如行宽 100，双引号为主等）。
-   - 函数和类必须提供 **Google Style** 的 Docstring，写明 Args, Returns, Raises 等。
-   - 所有自定义异常必须继承自 `CodeCLIError` 基类。
-
-## 5. Agent 编码行为准则
-
-1. **三思而后行**: 在修改任何文件之前，务必先使用文件读取工具查看相关代码上下文（如接口定义、已被其他模块引用的逻辑）。
-2. **安全修改代码**: 修改现有代码时，尽量使用精准的 Search-and-Replace 编辑工具或按区块替换。不要动辄覆盖/重写整个几百行的文件，以避免丢失与本次任务无关的重要细节。
-3. **闭环完成**: 不要使用 `pass` 或 `TODO` 敷衍核心逻辑。如果是计划外或下个 Phase 才需要的功能，可以留 TODO；但当前任务要求的目标必须 100% 实现且具备可用性。
-4. **日志 vs UI**: 使用 Python 原生 `logging` 记录内部状态（`logger.debug`, `logger.error`）。记录必须写入文件；而需要给最终用户看到的交互反馈，则必须通过 UI 层的 `Rich` 渲染，不可混淆。
-5. **跨平台兼容**: 处理文件路径一律使用 `pathlib.Path`，绝对禁止使用字符串拼接（如 `path + "/" + file`），以确保 Windows/macOS/Linux 完全兼容。
-
-## 6. 反模式（绝对禁止）
-
-- ❌ **框架依赖**: 引入 LangChain、LlamaIndex 等任何第三方 Agent / Workflow 框架。
-- ❌ **阻塞事件循环**: 在异步函数 `async def` 中调用同步阻塞的 I/O 方法（如 `time.sleep`, 同步的 `requests`, 同步的文件读写 `open()`）。
-- ❌ **硬编码路径**: 直接在代码里写死绝对路径（特别是用户主目录，必须使用 `Path.home()` 或依赖配置参数）。
-- ❌ **越权操作**: 绕过 `PermissionManager` 直接执行危险的 Shell 命令，或赋予 `network_access` 操作默认放行权限。
-- ❌ **跳步开发**: 在尚未通过前置任务（如 T03）测试验证的情况下，为了图快擅自跳到后续任务（如 T15）进行开发。
+# CodeCLI AI 编程指南 (AGENTS.md)
+作为开发 CodeCLI (智能 CLI 编程 Agent) 的 AI，你的行为必须遵守以下契约。
+## 1. 项目概述
+- **定位**: 纯终端运行的本地智能编程 Agent（无第三方 Agent 框架）。
+- **技术栈**: Python 3.11+, asyncio, hatchling, uv, Pydantic v2, Rich, OpenAI API。
+## 2. 核心文档链接 (按需查阅)
+不要在此处赘述细节，遇到特定领域问题，请优先使用文件读取工具查阅对应文档：
+- **架构与职责**: [`architecture.md`](./architecture.md) (五层架构设计、组件通信机制)
+- **依赖与规范**: [`tech.md`](./tech.md) (第三方库限制、测试策略、配置详解)
+- **产品与需求**: [`requirements.md`](./requirements.md) (权限策略、Agent Loop 逻辑)
+## 3. 目录结构指南
+- `codecli/core/`: Agent 核心控制循环（AgentLoop, ContextManager, PermissionManager）。修改此处必须考虑 Token 预算与熔断器。
+- `codecli/tools/`: 工具链定义。新建工具必须继承 `BaseTool`，并使用 Pydantic Model 规范化 `parameters`。
+- `codecli/llm/`: 大模型通信与流式处理，仅使用 `AsyncOpenAI`。
+- `codecli/mcp/`: MCP 客户端实现，确保 I/O 操作全异步。
+- `codecli/ui/`: Rich 终端渲染层。所有的 UI 反馈放在此处，不要在 core 里直接 `print`。
+- `tests/`: 测试目录。集成测试必须标记 `@pytest.mark.integration`。
+## 4. 常用执行命令 (可执行)
+在验证代码、执行环境操作时，请严格使用以下指令：
+- **依赖安装**: `uv pip install -e ".[dev]"`
+- **代码检查与格式化**: `uv run pre-commit run --all-files` (包含 ruff, mypy 等校验)
+- **单元测试**: `uv run pytest -m "not integration"` (测试先行，编写新功能必须保证此命令通过)
+- **完整测试**: `uv run pytest --cov=codecli --cov-report=term-missing`
+## 5. 严格代码风格
+- **命名约定**: 模块/函数使用 `snake_case`，类名使用 `PascalCase`，常量使用 `UPPER_SNAKE_CASE`。
+- **全量 Type Hints**: 强制标明入参和返回类型，文件首行带 `from __future__ import annotations`。
+- **异步优先**: 所有涉及网络、文件系统（I/O）、MCP 等外部交互的操作必须 `async/await`。CPU 密集型任务（如 AST 分析）使用 `asyncio.to_thread()`。
+- **异常处理**: 所有自定义异常必须继承自 `CodeCLIError`。工具层异常应转为文本返回给 LLM（避免 Agent Loop 崩溃），而系统级异常向上抛出。
+- **配置与数据验证**: 所有配置与工具参数必须使用 Pydantic v2 `BaseModel`。不要用废弃的 `parse_obj`，请使用 `model_validate_json` 等 v2 方法。
+- **文档注释**: 函数和类必须采用 Google Style Docstring 编写，详细标注 Args, Returns, Raises。
+## 6. 红线规则与禁忌操作
+1. **绝对禁止阻塞调用**: 不要在 `async` 函数中使用同步 `requests` 或 `time.sleep()`，**因为**这会导致整个 Agent Loop 卡死。
+2. **禁止破坏分层架构**: 必须严格遵循 L1(UI) → L2(Agent) → L3(Context) → L4(Tools) → L5(Persistence) 的单向依赖，**绝对禁止**下层直接调用或耦合上层组件。
+3. **禁止提交敏感信息**: **绝对禁止**在代码中硬编码或向仓库提交任何 API Key、Token 或个人凭证，所有密钥必须从配置或环境变量读取。
+4. **禁止修改特定文件**: **不要**随意修改 `.git/` 内部文件以及用户全局级别的 `~/.codecli/` 配置（除非用户明确授权）。
+5. **禁止引入新包管理器**: 只能使用 `uv`，不要使用 `pip` 或 `poetry`，**因为**会导致环境依赖锁文件产生冲突。
+6. **禁止绕过权限管理**: 新增的本地 shell 命令或文件写入必须通过 `PermissionManager` 校验，**因为**确保本地系统的安全隔离是 CodeCLI 最核心的基础。
+7. **禁止使用第三方 Agent 框架**: 核心 Loop 必须自研，禁止引入 `LangChain` 或 `LangGraph`，**因为**该项目旨在完全控制 Prompt 构建与底层的 Token 调度。
+8. **动态规则加载**: 如果你在修改特定目录（如 `tests/`），请优先寻找并读取对应子目录的 `.codeclirules` 了解特殊规则，不要强行套用全局假设。
