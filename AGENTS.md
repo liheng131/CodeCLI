@@ -5,11 +5,9 @@
 - **技术栈**: Python 3.11+, asyncio, hatchling, uv, Pydantic v2, Rich, OpenAI API。
 ## 2. 核心文档链接 (按需查阅)
 不要在此处赘述细节，遇到特定领域问题，请优先使用文件读取工具查阅对应文档：
-- **架构与职责**: [architecture.md](./.agents/docs/architecture.md) (五层架构设计、组件通信机制)
-- **依赖与规范**: [tech.md](./.agents/docs/tech.md) (第三方库限制、测试策略、配置详解)
-- **产品与需求**: [requirements.md](./.agents/docs/requirements.md) (权限策略、Agent Loop 逻辑)
-- **多线程协作指引**: [rule-collaboration.md](./.agents/docs/rule-collaboration.md) (分角色多窗口工作流与持久化交接契约)
-- **测试实施红线**: [rule-testing.md](./.agents/docs/rule-testing.md) (TDD强制循环、Mock要求与物理凭证验证)
+- **项目需求文档**: [requirements.md](./.agents/docs/requirements.md) (权限策略、Agent Loop 逻辑)
+- **项目架构文档**: [architecture.md](./.agents/docs/architecture.md) (五层架构设计、组件通信机制)
+- **技术栈文档**: [tech.md](./.agents/docs/tech.md) (第三方库限制、测试策略、配置详解)
 ## 3. 目录结构指南
 - `codecli/core/`: Agent 核心控制循环（AgentLoop, ContextManager, PermissionManager）。修改此处必须考虑 Token 预算与熔断器。
 - `codecli/tools/`: 工具链定义。新建工具必须继承 `BaseTool`，并使用 Pydantic Model 规范化 `parameters`。
